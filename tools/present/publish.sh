@@ -10,6 +10,9 @@ for s in deepseek_music_mentor present_password; do
 	secret list 2>/dev/null | grep -qx "$s" || { echo "publish: нет секрета $s — secret set $s" >&2; exit 1; }
 done
 out="$HOME/.local/share/present/www"
+# Windows 7: личный архив друга лежит в $out/w7/<случайное>/ (только на arch, не на Pages); ссылка — в файле вне репо.
+w7f="$HOME/.config/music_mentor/present_w7_url"
+[ -s "$w7f" ] && export PRESENT_W7_ZIP_URL="$(cat "$w7f")"
 secret run deepseek_music_mentor,present_password -- node "$ROOT/tools/present/build.mjs" "$tag" "$out"
 code=$(curl -s -o /dev/null -w "%{http_code}" https://present.whimsical.work/ || true)
 echo "publish: https://present.whimsical.work/ -> HTTP $code"

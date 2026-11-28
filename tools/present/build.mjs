@@ -32,6 +32,9 @@ const url = `https://raw.githubusercontent.com/rthw/music_mentor/${tag}/install.
 // Установщик сам вычищает её из истории Win+R (RunMRU) и PowerShell.
 const cmd = `powershell -NoProfile -ExecutionPolicy Bypass -NoExit -Command "$env:MM_KEY='${key}'; $env:MM_TAG='${tag}'; irm ${url} | iex"`;
 if (cmd.length > 259) throw new Error(`строка для Win+R длиннее 259 символов (${cmd.length})`);
+// Windows 7: ссылка на личный архив ученика (tools/vps/new_learner.sh), тоже под паролем — в ней ключ к серверу.
+const w7 = (process.env.PRESENT_W7_ZIP_URL || "").trim();
+const sealedText = w7 ? JSON.stringify({ cmd, w7 }) : cmd;
 
 const ITER = 600_000;
 const enc = new TextEncoder();
@@ -42,7 +45,7 @@ async function seal(password) {
 	const iv = crypto.getRandomValues(new Uint8Array(12));
 	const base = await crypto.subtle.importKey("raw", enc.encode(password.normalize("NFC")), "PBKDF2", false, ["deriveKey"]);
 	const k = await crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: ITER, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
-	const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, enc.encode(cmd)));
+	const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, enc.encode(sealedText)));
 	return { s: b64(salt), i: b64(iv), c: b64(ct) };
 }
 
@@ -53,7 +56,7 @@ const html = readFileSync(path.join(here, "index.html"), "utf8").replace(
 	"/*__SEALED__*/null",
 	JSON.stringify({ iter: ITER, boxes }),
 );
-if (html.includes(key) || passwords.some((p) => html.includes(p))) throw new Error("ключ или пароль в открытом виде попал в страницу");
+if (html.includes(key) || (w7 && html.includes(w7)) || passwords.some((p) => html.includes(p))) throw new Error("ключ или пароль в открытом виде попал в страницу");
 mkdirSync(outDir, { recursive: true });
 writeFileSync(path.join(outDir, "index.html"), html);
 cpSync(path.join(here, "img"), path.join(outDir, "img"), { recursive: true });

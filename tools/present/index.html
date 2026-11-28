@@ -195,6 +195,7 @@ kbd {
 	</ul>
 	<button type="button" id="dl">Скопировать команду установки</button>
 	<p class="sub" id="sub">Для Windows 10 и 11</p>
+	<p class="sub hidden" id="w7link"><a href="#" id="toW7">У меня Windows 7</a></p>
 	<p class="notwin hidden" id="notwin">Открой эту страницу на компьютере с Windows — ставить нужно туда.</p>
 </section>
 
@@ -206,6 +207,19 @@ kbd {
 	</ol>
 	<p class="foot">Если что-то не получилось — установщик положит путь к журналу в буфер обмена, пришли мне этот файл.</p>
 	<p class="more"><a href="#guide" id="toGuide">Как с ним работать и что попросить →</a></p>
+</section>
+
+<section class="steps hidden" id="w7">
+	<p>На Windows 7 агент живёт у меня на сервере, а у тебя — браузер и мостик в Live.</p>
+	<ol>
+		<li>Нужен браузер <b>Firefox</b> или <b>Chrome</b> (Internet Explorer не подойдёт). Нет — <a href="https://download.mozilla.org/?product=firefox-esr115-latest-ssl&amp;os=win64&amp;lang=ru">скачай Firefox</a> и поставь.</li>
+		<li><a href="#" id="w7zip"><b>Скачай архив</b></a>, нажми на него правой кнопкой → «Извлечь всё».</li>
+		<li>В распакованной папке запусти <b>install_win7.cmd</b>. Если Windows спросит разрешение — «Да».</li>
+		<li>Открой Live: <b>Options → Preferences → Link MIDI</b>, в колонке <b>Control Surface</b> выбери <b>MentorBridge</b>. Нет в списке — перезапусти Live.</li>
+		<li>Дважды щёлкни «Музыкальный наставник» на рабочем столе — откроется чёрное окно, агент поздоровается. Пиши ему обычными словами.</li>
+	</ol>
+	<p class="foot">Архив — личный: в нём твой ключ к серверу, не пересылай его. Live должен быть открыт, когда говоришь с агентом.</p>
+	<p class="more"><a href="#guide" id="toGuide7">Как с ним работать и что попросить →</a></p>
 </section>
 
 <section class="card guide hidden" id="guide">
@@ -281,17 +295,36 @@ $("gateForm").addEventListener("submit", async (e) => {
 	if (!payload) { $("err").textContent = "Не тот пароль"; $("pw").select(); return; }
 	$("gate").classList.add("hidden");
 	$("present").classList.remove("hidden");
-	$("steps").classList.remove("hidden");
+	// payload: строка команды (старый формат) или JSON {cmd, w7} — w7 это ссылка на архив для Windows 7
+	try { const j = JSON.parse(payload); cmd = j.cmd; w7 = j.w7 || null; } catch (_) { cmd = payload; }
+	if (w7) {
+		$("w7zip").href = w7;
+		$("w7link").classList.remove("hidden");
+	}
+	if (w7 && /Windows NT 6\.[01]/.test(navigator.userAgent)) showW7();
+	else $("steps").classList.remove("hidden");
 	if (!/Windows/i.test(navigator.userAgent)) $("notwin").classList.remove("hidden");
 });
 
+let cmd = null, w7 = null, onW7 = false;
+function showW7() {
+	onW7 = true;
+	$("dl").classList.add("hidden");
+	$("sub").classList.add("hidden");
+	$("w7link").classList.add("hidden");
+	$("steps").classList.add("hidden");
+	$("w7").classList.remove("hidden");
+}
+$("toW7").addEventListener("click", (e) => { e.preventDefault(); showW7(); });
+
 function show(guide) {
 	$("present").classList.toggle("hidden", guide);
-	$("steps").classList.toggle("hidden", guide);
+	$(onW7 ? "w7" : "steps").classList.toggle("hidden", guide);
 	$("guide").classList.toggle("hidden", !guide);
 	window.scrollTo(0, 0);
 }
 $("toGuide").addEventListener("click", (e) => { e.preventDefault(); show(true); });
+$("toGuide7").addEventListener("click", (e) => { e.preventDefault(); show(true); });
 $("toPresent").addEventListener("click", (e) => { e.preventDefault(); show(false); });
 
 function copyFallback(text) {
@@ -306,7 +339,7 @@ function copyFallback(text) {
 
 $("dl").addEventListener("click", async () => {
 	let ok = false;
-	try { await navigator.clipboard.writeText(payload); ok = true; } catch (_) { ok = copyFallback(payload); }
+	try { await navigator.clipboard.writeText(cmd); ok = true; } catch (_) { ok = copyFallback(cmd); }
 	$("dl").textContent = ok ? "Скопировано ✓" : "Не вышло — нажми ещё раз";
 	$("sub").textContent = ok ? "Теперь Win+R, Ctrl+V и Enter" : "Для Windows 10 и 11";
 	setTimeout(() => { $("dl").textContent = "Скопировать команду установки"; }, 4000);
