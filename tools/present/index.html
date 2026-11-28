@@ -117,6 +117,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .steps ol { margin: 0; padding-left: 22px; }
 .steps li { margin: 0 0 10px; }
 .steps li::marker { color: var(--accent); font-weight: 600; }
+.steps .need { margin: 0 0 16px; padding: 12px 14px; background: var(--card); border-left: 3px solid var(--accent); border-radius: 6px; font-size: 14px; }
 .steps .foot { margin: 18px 0 0; font-size: 13px; color: var(--muted); }
 .gate form { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 input {
@@ -230,13 +231,14 @@ a.btn:hover { text-decoration: none; filter: brightness(1.07); transform: transl
 </section>
 
 <section class="steps hidden" id="w7">
+	<p class="need"><b>Браузер.</b> Агент открывается в браузере — подойдёт тот, в котором ты сейчас читаешь открытку (Firefox, Chrome, Яндекс, Opera). Ставить ничего не нужно. Internet Explorer не годится.</p>
 	<ol>
 		<li>Нажми «Скачать архив» выше. Когда скачается — правой кнопкой по архиву → <b>«Извлечь всё»</b>.</li>
 		<li>В появившейся папке дважды щёлкни <b>install_win7.cmd</b>. Если Windows спросит разрешение — «Да».</li>
 		<li>Открой Live: <b>Options → Preferences → Link MIDI</b>, в колонке <b>Control Surface</b> выбери <b>MentorBridge</b>. Нет в списке — перезапусти Live.</li>
 		<li>На рабочем столе появится «Музыкальный наставник». Открой — в браузере откроется чёрное окно, агент поздоровается. Пиши ему обычными словами.</li>
 	</ol>
-	<p class="foot">На Windows 7 агент работает у меня на сервере, у тебя — только браузер и мостик в Live. Архив личный, в нём твой ключ — не пересылай его. Нужен Firefox или Chrome: Internet Explorer агента не откроет.</p>
+	<p class="foot">На Windows 7 агент работает у меня на сервере, у тебя — только браузер и мостик в Live. Архив личный, в нём твой ключ — не пересылай его.</p>
 	<p class="more"><a href="#guide" id="toGuide7">Как с ним работать и что попросить →</a></p>
 </section>
 
