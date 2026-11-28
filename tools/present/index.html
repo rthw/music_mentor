@@ -155,12 +155,24 @@ kbd {
 	border-radius: 5px;
 	background: var(--card);
 }
+.install { margin: 4px 0 0; padding: 22px 0 0; border-top: 1px solid var(--line); text-align: center; }
+.install .label { margin: 0 0 10px; font-weight: 600; font-size: 15px; }
+.os { display: inline-flex; gap: 4px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; margin: 0 0 8px; }
+.os button { padding: 10px 20px; font-size: 15px; background: transparent; color: var(--muted); box-shadow: none; }
+.os button:hover { transform: none; color: var(--ink); filter: none; }
+.os button[aria-checked="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(60, 40, 20, .2); }
+.os button[aria-checked="true"]::before { content: "✓ "; color: var(--accent); }
+.auto { margin: 0; font-size: 12px; color: var(--muted); }
+.main { display: block; width: fit-content; margin: 18px auto 0; }
+.sub:empty { display: none; }
+a.btn { display: block; text-decoration: none; }
+a.btn:hover { text-decoration: none; filter: brightness(1.07); transform: translateY(-1px); }
+@media (max-width: 480px) { .os { display: flex; } .os button { flex: 1; padding: 10px 8px; } }
 .notwin { margin: 14px auto 0; max-width: 380px; font-size: 13px; color: var(--accent); }
 #present { text-align: left; }
 #present h1 { margin-right: 60px; }
 #present .from, #present .lead, #present .can, #present .notwin { margin-left: 0; margin-right: 0; max-width: none; }
 #present .from span { text-align: left; }
-#present #dl { display: block; margin: 0 auto; }
 #present .sub { text-align: center; }
 #present .notwin { text-align: center; }
 @media (max-width: 480px) { .card { padding: 44px 22px 32px; } .can { grid-template-columns: 1fr; } }
@@ -193,10 +205,18 @@ kbd {
 		<li><i>∿</i><div><b>Смотрит на звук</b><span>громкость, муть, бочка и бас, сравнение с референсом</span></div></li>
 		<li><i>↗</i><div><b>Растёт вместе с тобой</b><span>запоминает твои приёмы, учит новое по твоей просьбе</span></div></li>
 	</ul>
-	<button type="button" id="dl">Скопировать команду установки</button>
-	<p class="sub" id="sub">Для Windows 10 и 11</p>
-	<p class="sub hidden" id="w7link"><a href="#" id="toW7">У меня Windows 7</a></p>
-	<p class="notwin hidden" id="notwin">Открой эту страницу на компьютере с Windows — ставить нужно туда.</p>
+	<div class="install">
+		<p class="label" id="osLabel">Какая у тебя Windows?</p>
+		<div class="os hidden" id="os" role="radiogroup" aria-labelledby="osLabel">
+			<button type="button" role="radio" data-os="w10" aria-checked="true">Windows 10 / 11</button>
+			<button type="button" role="radio" data-os="w7" aria-checked="false">Windows 7</button>
+		</div>
+		<p class="auto hidden" id="auto">Выбрано по твоему компьютеру — если не так, переключи.</p>
+		<button type="button" class="main" id="dl">Скопировать команду установки</button>
+		<a class="btn main hidden" id="w7zip" href="#" download>Скачать архив для Windows 7</a>
+		<p class="sub" id="sub" aria-live="polite"></p>
+		<p class="notwin hidden" id="notwin">Открой эту страницу на компьютере с Windows — ставить нужно туда.</p>
+	</div>
 </section>
 
 <section class="steps hidden" id="steps">
@@ -210,15 +230,13 @@ kbd {
 </section>
 
 <section class="steps hidden" id="w7">
-	<p>На Windows 7 агент живёт у меня на сервере, а у тебя — браузер и мостик в Live.</p>
 	<ol>
-		<li>Нужен браузер <b>Firefox</b> или <b>Chrome</b> (Internet Explorer не подойдёт). Нет — <a href="https://download.mozilla.org/?product=firefox-esr115-latest-ssl&amp;os=win64&amp;lang=ru">скачай Firefox</a> и поставь.</li>
-		<li><a href="#" id="w7zip"><b>Скачай архив</b></a>, нажми на него правой кнопкой → «Извлечь всё».</li>
-		<li>В распакованной папке запусти <b>install_win7.cmd</b>. Если Windows спросит разрешение — «Да».</li>
+		<li>Нажми «Скачать архив» выше. Когда скачается — правой кнопкой по архиву → <b>«Извлечь всё»</b>.</li>
+		<li>В появившейся папке дважды щёлкни <b>install_win7.cmd</b>. Если Windows спросит разрешение — «Да».</li>
 		<li>Открой Live: <b>Options → Preferences → Link MIDI</b>, в колонке <b>Control Surface</b> выбери <b>MentorBridge</b>. Нет в списке — перезапусти Live.</li>
-		<li>Дважды щёлкни «Музыкальный наставник» на рабочем столе — откроется чёрное окно, агент поздоровается. Пиши ему обычными словами.</li>
+		<li>На рабочем столе появится «Музыкальный наставник». Открой — в браузере откроется чёрное окно, агент поздоровается. Пиши ему обычными словами.</li>
 	</ol>
-	<p class="foot">Архив — личный: в нём твой ключ к серверу, не пересылай его. Live должен быть открыт, когда говоришь с агентом.</p>
+	<p class="foot">На Windows 7 агент работает у меня на сервере, у тебя — только браузер и мостик в Live. Архив личный, в нём твой ключ — не пересылай его. Нужен Firefox или Chrome: Internet Explorer агента не откроет.</p>
 	<p class="more"><a href="#guide" id="toGuide7">Как с ним работать и что попросить →</a></p>
 </section>
 
@@ -297,29 +315,34 @@ $("gateForm").addEventListener("submit", async (e) => {
 	$("present").classList.remove("hidden");
 	// payload: строка команды (старый формат) или JSON {cmd, w7} — w7 это ссылка на архив для Windows 7
 	try { const j = JSON.parse(payload); cmd = j.cmd; w7 = j.w7 || null; } catch (_) { cmd = payload; }
+	if (!/Windows/i.test(navigator.userAgent)) $("notwin").classList.remove("hidden");
 	if (w7) {
 		$("w7zip").href = w7;
-		$("w7link").classList.remove("hidden");
+		$("os").classList.remove("hidden");
+		if (/Windows/i.test(navigator.userAgent)) $("auto").classList.remove("hidden");
+		setOs(/Windows NT 6\.[01]/.test(navigator.userAgent) ? "w7" : "w10");
+	} else {
+		$("osLabel").classList.add("hidden");
+		setOs("w10");
 	}
-	if (w7 && /Windows NT 6\.[01]/.test(navigator.userAgent)) showW7();
-	else $("steps").classList.remove("hidden");
-	if (!/Windows/i.test(navigator.userAgent)) $("notwin").classList.remove("hidden");
 });
 
-let cmd = null, w7 = null, onW7 = false;
-function showW7() {
-	onW7 = true;
-	$("dl").classList.add("hidden");
-	$("sub").classList.add("hidden");
-	$("w7link").classList.add("hidden");
-	$("steps").classList.add("hidden");
-	$("w7").classList.remove("hidden");
+let cmd = null, w7 = null, os = "w10";
+function setOs(v) {
+	os = v;
+	for (const b of document.querySelectorAll("#os button")) b.setAttribute("aria-checked", String(b.dataset.os === v));
+	$("dl").classList.toggle("hidden", v !== "w10");
+	$("w7zip").classList.toggle("hidden", v !== "w7");
+	$("steps").classList.toggle("hidden", v !== "w10");
+	$("w7").classList.toggle("hidden", v !== "w7");
+	$("sub").textContent = "";
 }
-$("toW7").addEventListener("click", (e) => { e.preventDefault(); showW7(); });
+for (const b of document.querySelectorAll("#os button")) b.addEventListener("click", () => { $("auto").classList.add("hidden"); setOs(b.dataset.os); });
+$("w7zip").addEventListener("click", () => { $("sub").textContent = "Скачивается — дальше шаги ниже"; });
 
 function show(guide) {
 	$("present").classList.toggle("hidden", guide);
-	$(onW7 ? "w7" : "steps").classList.toggle("hidden", guide);
+	$(os === "w7" ? "w7" : "steps").classList.toggle("hidden", guide);
 	$("guide").classList.toggle("hidden", !guide);
 	window.scrollTo(0, 0);
 }
@@ -341,7 +364,7 @@ $("dl").addEventListener("click", async () => {
 	let ok = false;
 	try { await navigator.clipboard.writeText(cmd); ok = true; } catch (_) { ok = copyFallback(cmd); }
 	$("dl").textContent = ok ? "Скопировано ✓" : "Не вышло — нажми ещё раз";
-	$("sub").textContent = ok ? "Теперь Win+R, Ctrl+V и Enter" : "Для Windows 10 и 11";
+	$("sub").textContent = ok ? "Теперь Win+R, Ctrl+V и Enter" : "";
 	setTimeout(() => { $("dl").textContent = "Скопировать команду установки"; }, 4000);
 });
 </script>
