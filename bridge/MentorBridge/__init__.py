@@ -21,6 +21,7 @@ except ImportError:  # pragma: no cover - новые раскладки Live
 
 HOST = "127.0.0.1"
 PORT = 9878
+GIL_SLICE = 0.005  # с на тик update_display (~10 Гц) - 5% одного ядра Live в худшем случае
 LOG_PATH = os.path.join(os.path.expanduser("~"), "Documents", "Ableton", "MentorBridge.log")
 LOG_MAX = 1 << 20
 
@@ -67,8 +68,8 @@ class MentorBridge(ControlSurface):
             self._dispatch = dispatch
             self._ctx = _Ctx(self)
             self._server = BridgeServer(HOST, PORT, _log)
+            self._start_remote()  # до TCP: HTTPS от порта 9878 не зависит
             self._server.start()
-            self._start_remote()
             self.show_message("MentorBridge: listening on %s:%d" % (HOST, PORT))
             _log("started")
         except Exception as exc:  # noqa: BLE001
@@ -94,6 +95,10 @@ class MentorBridge(ControlSurface):
         super(MentorBridge, self).update_display()
         if self._server is not None:
             self._server.poll(self._handle)
+        if self._remote is not None:
+            # Live держит GIL между вызовами скрипта, и сетевой поток HTTPS работает только в эти окна:
+            # без паузы каждый ответ шёл ~4.5 с (пилот T1929, Win7). Короткий sleep отдаёт GIL фоновым потокам.
+            time.sleep(GIL_SLICE)
 
     def disconnect(self):
         _log("disconnect")

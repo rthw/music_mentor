@@ -19,6 +19,8 @@ except ImportError:  # Python 2
 
 REQUEST_TIMEOUT = 30.0
 MAX_LINE = 1 << 20
+BIND_RETRIES = 60
+BIND_PAUSE = 0.5
 
 
 class Pending(object):
@@ -52,14 +54,38 @@ class BridgeServer(object):
         self.request_timeout = REQUEST_TIMEOUT
 
     def start(self):
+        """Порт занят - повторяем в фоне: Live 10 при запуске создаёт поверхность, тут же гасит и создаёт снова,
+        а старый сокет на Windows освобождается не мгновенно (Errno 10048, пилот T1929)."""
+        try:
+            self._bind()
+        except socket.error as exc:
+            self.log("порт %d занят (%s), повторяю в фоне" % (self.port, exc))
+            _daemon(self._bind_retry, "MentorBridge-bind").start()
+
+    def _bind(self):
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.bind((self.host, self.port))
-        sock.listen(5)
+        try:
+            sock.bind((self.host, self.port))
+            sock.listen(5)
+        except socket.error:
+            sock.close()
+            raise
         sock.settimeout(0.5)
         self._sock = sock
         self.port = sock.getsockname()[1]
         _daemon(self._accept_loop, "MentorBridge-accept").start()
         self.log("listening on %s:%d" % (self.host, self.port))
+
+    def _bind_retry(self, attempts=BIND_RETRIES, pause=BIND_PAUSE):
+        for _ in range(attempts):
+            if self._stopped.wait(pause):
+                return
+            try:
+                self._bind()
+                return
+            except socket.error:
+                continue
+        self.log("порт %d так и не освободился; локальный TCP выключен" % self.port)
 
     def stop(self):
         self._stopped.set()

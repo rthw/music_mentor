@@ -507,6 +507,27 @@ class ServerTests(unittest.TestCase):
         import MentorBridge
         self.assertEqual(MentorBridge.PORT, 9878)
 
+    def test_busy_port_retried_in_background(self):
+        """Live 10 пересоздаёт поверхность при запуске; занятый порт - не отказ, а повтор (пилот T1929)."""
+        blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        blocker.bind(("127.0.0.1", 0))
+        blocker.listen(1)
+        port = blocker.getsockname()[1]
+        srv = server.BridgeServer("127.0.0.1", port)
+        try:
+            srv.start()  # не бросает
+            self.assertIsNone(srv._sock)
+            blocker.close()
+            for _ in range(50):
+                if srv._sock is not None:
+                    break
+                time.sleep(0.1)
+            self.assertIsNotNone(srv._sock)
+            socket.create_connection(("127.0.0.1", port), 2).close()
+        finally:
+            blocker.close()
+            srv.stop()
+
 
 try:
     from http.server import BaseHTTPRequestHandler, HTTPServer
