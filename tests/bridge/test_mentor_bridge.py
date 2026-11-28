@@ -508,7 +508,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(MentorBridge.PORT, 9878)
 
     def test_busy_port_retried_in_background(self):
-        """Live 10 пересоздаёт поверхность при запуске; занятый порт - не отказ, а повтор (пилот T1929)."""
+        # Live 10 пересоздаёт поверхность при запуске; занятый порт - не отказ, а повтор (пилот T1929)
         blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         blocker.bind(("127.0.0.1", 0))
         blocker.listen(1)
