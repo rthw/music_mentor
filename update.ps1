@@ -5,7 +5,16 @@ param([switch]$NoPause)
 
 $ErrorActionPreference = 'Stop'
 $global:ProgressPreference = 'SilentlyContinue'
-$common = Join-Path $PSScriptRoot 'lib\win\common.ps1'
+function Get-CommonPath {
+	# Общая библиотека: после переезда в pi_home (T2008) update.ps1 стоит в app\profiles\roman, а checkout
+	# посреди обновления может сменить раскладку — путь считаем заново, а не запоминаем один раз.
+	foreach ($d in @($PSScriptRoot, (Join-Path (Split-Path -Parent $PSScriptRoot) 'profiles\roman'), (Join-Path (Join-Path $PSScriptRoot 'profiles') 'roman'))) {
+		$f = Join-Path $d 'lib\win\common.ps1'
+		if (Test-Path -LiteralPath $f) { return $f }
+	}
+	throw 'не нашёл lib\win\common.ps1'
+}
+$common = Get-CommonPath
 . $common
 Set-Utf8Console
 $null = Start-MmLog 'update'
@@ -16,17 +25,24 @@ function Invoke-MentorUpdate {
 	Write-MmHost 'Обновление агента' 'Cyan'
 	$r = Update-MentorApp -AppDir $p.App
 	if ($r.Changed) { Write-MmHost "Версия: $($r.From) -> $($r.To)" } else { Write-MmHost "Версия $($r.To): $($r.Note)." }
-	# checkout мог заменить common.ps1 и versions.json — перечитываем новую версию.
-	. $common
-	$versions = Read-MmVersions $p.App
+	# checkout мог заменить common.ps1, versions.json и даже раскладку (music_mentor -> pi_home) — перечитываем.
+	. (Get-CommonPath)
+	$p = Get-MmPaths
+	$versions = Read-MmVersions $p.Pkg
 	Write-MmHost ("Версии из versions.json: pi {0}, Node {1}+" -f $versions.Pi, $versions.Node)
 	$null = Ensure-MmPiRuntime -Root $p.Root -Versions $versions
 	Update-SessionPath
 	$piCmd = Join-Path $p.Npm 'pi.cmd'
 	if (-not (Test-Path -LiteralPath $piCmd)) { $c = Get-Command pi -ErrorAction SilentlyContinue; if ($c) { $piCmd = $c.Source } else { throw 'не нашёл pi' } }
+	# Перенос music_mentor -> pi_home (T2008): пакет теперь в app\profiles\roman, а в settings.json осталась
+	# запись про app (корень pi_home — это профиль oleg, он Роману не нужен). Убираем её, pi install ниже добавит новую.
+	if ($p.Pkg -ne $p.App) {
+		$n = Remove-PiPackageEntry -SettingsPath $p.Settings -Dir $p.App
+		if ($n -gt 0) { Write-MmHost '  пакет агента переехал в profiles\roman: старую запись убрал' }
+	}
 	Write-MmHost 'pi install'
 	$old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-	try { $piOut = & $piCmd install $p.App 2>&1 } finally { $ErrorActionPreference = $old }
+	try { $piOut = & $piCmd install $p.Pkg 2>&1 } finally { $ErrorActionPreference = $old }
 	foreach ($l in @($piOut)) { Write-MmHost "  $l" }
 	if ($LASTEXITCODE -ne 0) { throw "pi install закончился кодом $LASTEXITCODE" }
 	# Настройки pi (модель, скрытые мысли и т.п.) — тоже наши: новые версии приносят новые поля.
@@ -34,9 +50,9 @@ function Invoke-MentorUpdate {
 	Set-PiSettings -Path $p.Settings -Workspace $p.Workspace
 	# Шаблон рабочей папки: файлы агента (AGENTS.md, скиллы) заменяются, файлы ученика
 	# (learner/, notes/) только досоздаются — правки ученика не теряются.
-	$ws = Copy-WorkspaceTemplate -Template (Join-Path $p.App 'template') -Workspace $p.Workspace
+	$ws = Copy-WorkspaceTemplate -Template (Join-Path $p.Pkg 'template') -Workspace $p.Workspace
 	Write-MmHost ('  ' + (Format-WorkspaceTemplateResult -Result $ws -Workspace $p.Workspace))
-	$lines = Install-Bridge -BridgeSource (Join-Path $p.App 'bridge\MentorBridge') -ProgramData $env:ProgramData -AppData $env:APPDATA -Documents $p.Documents
+	$lines = Install-Bridge -BridgeSource (Join-Path $p.Pkg 'bridge\MentorBridge') -ProgramData $env:ProgramData -AppData $env:APPDATA -Documents $p.Documents
 	foreach ($l in $lines) { Write-MmHost "  $l" }
 	# Ярлыки: обновление само приводит их к текущим именам (T1909: «наставник» -> «агент»).
 	$wt = Get-Command wt.exe -ErrorAction SilentlyContinue

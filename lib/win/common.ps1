@@ -24,9 +24,15 @@ function Get-MmPaths {
 	$desk = if ($env:MM_DESKTOP) { $env:MM_DESKTOP } else { [Environment]::GetFolderPath('Desktop') }
 	$home1 = if ($env:MM_HOME) { $env:MM_HOME } else { $env:USERPROFILE }
 	$agent = if ($env:PI_CODING_AGENT_DIR) { $env:PI_CODING_AGENT_DIR } else { Join-Rel $home1 '.pi\agent' }
+	$app = Join-Path $root 'app'
+	# Пакет агента (T2008): в pi_home это app\profiles\roman, в прежнем music_mentor — корень app.
+	$pkg = $app
+	$prof = Join-Rel $app 'profiles\roman'
+	if (Test-Path -LiteralPath (Join-Path $prof 'package.json')) { $pkg = $prof }
 	return @{
 		Root      = $root
-		App       = Join-Path $root 'app'
+		App       = $app
+		Pkg       = $pkg
 		Node      = Join-Path $root 'node'
 		Npm       = Join-Path $root 'npm'
 		Launcher  = Join-Path $root 'start_mentor.cmd'
@@ -322,7 +328,7 @@ function ConvertFrom-MmVersions {
 		if (-not $v -or -not $v.Trim()) { throw "в versions.json нет поля $k" }
 		$res[$k] = $v.Trim()
 	}
-	if ($res.tag -notmatch '^v\d+\.\d+\.\d+') { throw "versions.json: tag '$($res.tag)' не похож на vX.Y.Z" }
+	if ($res.tag -notmatch '^(?:roman-)?v\d+\.\d+\.\d+') { throw "versions.json: tag '$($res.tag)' не похож на vX.Y.Z" }
 	if ($res.pi -notmatch '^\d+\.\d+\.\d+') { throw "versions.json: pi '$($res.pi)' не похож на X.Y.Z" }
 	if ($res.node -notmatch '^\d+\.\d+\.\d+') { throw "versions.json: node '$($res.node)' не похож на X.Y.Z" }
 	return @{ Tag = $res.tag; Pi = $res.pi; Node = $res.node }
@@ -765,6 +771,7 @@ function Write-Launcher {
 	param([string]$Path)
 	$p = Get-MmPaths
 	$root = $p.Root
+	$pkgRel = $p.Pkg.Substring($root.Length).TrimStart('\', '/')
 	$def = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'music_mentor' } else { '' }
 	$envRoot = if ($root -ieq $def) { '%LOCALAPPDATA%\music_mentor' } else { $root }
 	$lines = @(
@@ -773,7 +780,7 @@ function Write-Launcher {
 		'rem pi version is pinned by the installer: no self-update banner'
 		'set "PI_SKIP_VERSION_CHECK=1"'
 		"set `"MM_PI=$envRoot\npm\pi.cmd`""
-		"set `"MM_GUARD=$envRoot\app\lib\mm\guard.ts`""
+		"set `"MM_GUARD=$envRoot\$pkgRel\lib\mm\guard.ts`""
 		'if not exist "%MM_GUARD%" goto plain'
 		'set "MM_T0="'
 		'for /f %%t in (''node -e "console.log(Date.now())"'') do set "MM_T0=%%t"'
@@ -826,8 +833,8 @@ function Get-ShortcutSpecs {
 	}
 	return @(
 		@{ Name = 'Музыкальный агент'; Target = $main.Target; Arguments = $main.Arguments; WorkDir = $Paths.Workspace; Description = 'Открыть музыкального агента' }
-		@{ Name = 'Сменить ключ DeepSeek'; Target = $ps; Arguments = ('-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f (Join-Path $Paths.App 'change_key.ps1')); WorkDir = $Paths.Root; Description = 'Заменить ключ DeepSeek' }
-		@{ Name = 'Обновить агента'; Target = $ps; Arguments = ('-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f (Join-Path $Paths.App 'update.ps1')); WorkDir = $Paths.Root; Description = 'Обновить агента до последней версии' }
+		@{ Name = 'Сменить ключ DeepSeek'; Target = $ps; Arguments = ('-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f (Join-Path $Paths.Pkg 'change_key.ps1')); WorkDir = $Paths.Root; Description = 'Заменить ключ DeepSeek' }
+		@{ Name = 'Обновить агента'; Target = $ps; Arguments = ('-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f (Join-Path $Paths.Pkg 'update.ps1')); WorkDir = $Paths.Root; Description = 'Обновить агента до последней версии' }
 	)
 }
 
@@ -855,6 +862,9 @@ function Write-MmShortcuts {
 	# Возвращает строки для окна.
 	param($Paths, [string]$WtPath)
 	$lines = @()
+	# Переезд music_mentor -> pi_home (T2008): update.ps1 версии v0.1.5 после checkout вызывает именно эту функцию
+	# из новой common.ps1 — перепривязываем origin здесь, чтобы уже следующая проверка версий шла в pi_home.
+	try { if (Set-MmOrigin $Paths.App) { $lines += 'обновления теперь приходят из pi_home (профиль roman)' } } catch { Write-MmLog "перепривязка origin: $($_.Exception.Message)" }
 	Write-Launcher $Paths.Launcher
 	New-Item -ItemType Directory -Path $Paths.Desktop -Force | Out-Null
 	foreach ($n in (Remove-LegacyShortcuts -Desktop $Paths.Desktop)) { $lines += "убрал старый ярлык: $n" }
@@ -894,15 +904,58 @@ function Invoke-Git {
 
 function Get-LatestStableTag {
 	param([string]$Dir)
-	$tags = @(Invoke-Git $Dir @('tag', '--list', 'v*'))
+	$tags = @(Invoke-Git $Dir @('tag', '--list', 'v*', 'roman-v*'))
 	$best = $null
 	$bestV = $null
 	foreach ($t in $tags) {
-		if ($t -notmatch '^v(\d+)\.(\d+)\.(\d+)$') { continue }
+		# vX.Y.Z — теги music_mentor; roman-vX.Y.Z — теги профиля roman в pi_home (T2008).
+		if ($t -notmatch '^(?:roman-)?v(\d+)\.(\d+)\.(\d+)$') { continue }
 		$v = [version]("{0}.{1}.{2}" -f $Matches[1], $Matches[2], $Matches[3])
 		if (-not $bestV -or $v -gt $bestV) { $bestV = $v; $best = $t }
 	}
 	return $best
+}
+
+function Get-MmRepoUrl {
+	# Откуда обновляться. Код живёт в pi_home (профиль roman); rthw/music_mentor — архив. MM_REPO — для тестов.
+	if ($env:MM_REPO) { return $env:MM_REPO }
+	return 'https://github.com/rthw/pi_home.git'
+}
+
+function Set-MmOrigin {
+	# Перепривязать origin с rthw/music_mentor на pi_home (T2008). Идемпотентно; чужой origin не трогает.
+	# Возвращает $true, если адрес поменялся.
+	param([string]$Dir)
+	$cur = $null
+	try { $cur = @(Invoke-Git $Dir @('remote', 'get-url', 'origin'))[0] } catch { return $false }
+	if ($cur -notmatch 'rthw/music_mentor(\.git)?/?$') { return $false }
+	$new = Get-MmRepoUrl
+	$null = Invoke-Git $Dir @('remote', 'set-url', 'origin', $new)
+	Write-MmLog "origin: $cur -> $new"
+	return $true
+}
+
+function Remove-PiPackageEntry {
+	# Убрать из settings.json pi запись пакета, указывающую на каталог Dir (путь абсолютный или относительный
+	# к каталогу настроек). Нужен при переезде music_mentor -> pi_home: пакет был app, стал app\profiles\roman.
+	# Возвращает число убранных записей. Не трогает остальные поля и пакеты.
+	param([string]$SettingsPath, [string]$Dir)
+	if (-not (Test-Path -LiteralPath $SettingsPath)) { return 0 }
+	$s = Read-JsonFile $SettingsPath
+	if (-not $s.PSObject.Properties['packages']) { return 0 }
+	$base = Split-Path -Parent $SettingsPath
+	$want = [IO.Path]::GetFullPath($Dir).TrimEnd('\', '/')
+	$keep = @(); $removed = 0
+	foreach ($e in @($s.packages)) {
+		$src = if ($e -is [string]) { $e } elseif ($e.PSObject.Properties['source']) { [string]$e.source } else { '' }
+		$full = $null
+		if ($src -and $src -notmatch '^(npm:|git:|https?:|file:)') {
+			try { $full = [IO.Path]::GetFullPath([IO.Path]::Combine($base, $src)).TrimEnd('\', '/') } catch { }
+		}
+		if ($full -and ($full -ieq $want)) { $removed++ } else { $keep += , $e }
+	}
+	if ($removed -gt 0) { Set-JsonProp $s 'packages' $keep; Write-JsonFile $SettingsPath $s }
+	return $removed
 }
 
 function Get-CurrentTag {
@@ -916,6 +969,7 @@ function Update-MentorApp {
 	param([string]$AppDir)
 	if (-not (Test-Path -LiteralPath (Join-Path $AppDir '.git'))) { throw "в $AppDir нет репозитория агента" }
 	$from = Get-CurrentTag $AppDir
+	$null = Set-MmOrigin $AppDir
 	$null = Invoke-Git $AppDir @('fetch', '--tags', '--force', 'origin')
 	$latest = Get-LatestStableTag $AppDir
 	if (-not $latest) { return @{ Changed = $false; From = $from; To = $from; Note = 'на сервере нет стабильных версий' } }

@@ -18,7 +18,8 @@ import { markRun, mmRoot, shouldRunDaily, stampPath } from "../lib/mm/session.ts
 import { quietRender } from "../lib/mm/quiet.ts";
 
 const APP_DIR = path.join(import.meta.dirname, "..");
-const STABLE_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
+// vX.Y.Z — теги music_mentor; roman-vX.Y.Z — теги профиля roman в pi_home (T2008).
+const STABLE_TAG = /^(?:roman-)?v(\d+)\.(\d+)\.(\d+)$/;
 
 /**
  * Порог «скоро кончится» в валюте баланса. DeepSeek держит деньги в CNY, но отдаёт и USD.
@@ -125,15 +126,25 @@ export function latestStableTag(tags: string[]): string | undefined {
 	return best?.tag;
 }
 
-export async function currentTag(dir = APP_DIR): Promise<string | undefined> {
+export async function currentTag(dir = repoDir()): Promise<string | undefined> {
 	const r = await run("git", ["describe", "--tags", "--exact-match", "HEAD"], dir, 10_000);
 	return r.code === 0 ? r.out.split("\n")[0].trim() : undefined;
 }
 
-export async function remoteLatest(dir = APP_DIR): Promise<{ current?: string; latest?: string }> {
+/** Репозиторий кода: после переезда — pi_home (T2008). MM_REPO — для тестов. */
+export const REPO_URL = () => process.env.MM_REPO || "https://github.com/rthw/pi_home.git";
+
+/** Папка клона приложения (корень репозитория): рядом с пакетом или на два уровня выше (profiles/roman). */
+export function repoDir(dir = APP_DIR): string {
+	return /[\\/]profiles[\\/]roman$/.test(dir) ? path.join(dir, "..", "..") : dir;
+}
+
+export async function remoteLatest(dir = repoDir()): Promise<{ current?: string; latest?: string }> {
+	const o = await run("git", ["remote", "get-url", "origin"], dir, 10_000);
+	if (o.code === 0 && /rthw\/music_mentor(\.git)?\/?$/.test(o.out.trim())) await run("git", ["remote", "set-url", "origin", REPO_URL()], dir, 10_000);
 	const f = await run("git", ["fetch", "--tags", "--force", "origin"], dir, 60_000);
 	if (f.code !== 0) throw new Error(`Не получилось спросить сервер о новых версиях: ${f.out || "git fetch не удался"}`);
-	const t = await run("git", ["tag", "--list", "v*"], dir, 10_000);
+	const t = await run("git", ["tag", "--list", "v*", "roman-v*"], dir, 10_000);
 	return { current: await currentTag(dir), latest: latestStableTag(t.out.split("\n")) };
 }
 
